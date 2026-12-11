@@ -1,0 +1,3 @@
+../Core/Src/joystick.c:7:17:ADC_Read	1
+../Core/Src/joystick.c:31:6:Joystick_Update	1
+../Core/Src/joystick.c:39:13:Joystick_GetState	1

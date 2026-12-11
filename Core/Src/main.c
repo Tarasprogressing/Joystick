@@ -24,6 +24,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "joystick.h"
+#include "nrf24.h"
 
 /* USER CODE END Includes */
 
@@ -45,10 +46,9 @@
 /* Private variables ---------------------------------------------------------*/
 ADC_HandleTypeDef hadc1;
 
-UART_HandleTypeDef huart2;
+SPI_HandleTypeDef hspi1;
 
-uint16_t x;
-uint16_t y;
+UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 
@@ -59,6 +59,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_USART2_UART_Init(void);
+static void MX_SPI1_Init(void);
 /* USER CODE BEGIN PFP */
 
 
@@ -100,13 +101,77 @@ int main(void)
   MX_GPIO_Init();
   MX_ADC1_Init();
   MX_USART2_UART_Init();
+  MX_SPI1_Init();
+
   /* USER CODE BEGIN 2 */
 
   char msg[] = "Start\r\n";
 
-  HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), HAL_MAX_DELAY);
+  HAL_UART_Transmit(&huart2,
+                    (uint8_t*)msg,
+                    strlen(msg),
+                    HAL_MAX_DELAY);
 
-  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_SET);
+  if(NRF24_Init())
+  {
+      HAL_UART_Transmit(&huart2,
+                        (uint8_t*)"NRF24 OK\r\n",
+                        10,
+                        HAL_MAX_DELAY);
+
+      char buffer[32];
+
+      sprintf(buffer,
+              "CFG=0x%02X\r\n",
+              NRF24_ReadRegister(0x00));
+
+      HAL_UART_Transmit(&huart2,
+                        (uint8_t*)buffer,
+                        strlen(buffer),
+                        HAL_MAX_DELAY);
+  }
+
+  uint8_t packet[5] =
+  {
+      1,
+      2,
+      3,
+      4,
+      5
+  };
+
+  uint8_t addr[5] =
+  {
+      0xE7,
+      0xE7,
+      0xE7,
+      0xE7,
+      0xE7
+  };
+
+  NRF24_SetTxAddress(addr);
+  NRF24_SetRxAddress(addr);
+
+  uint8_t rd[5];
+
+  NRF24_ReadBuffer(0x10, rd, 5);
+
+  char buffer [64];
+
+  sprintf(buffer,
+          "TX=%02X %02X %02X %02X %02X\r\n",
+          rd[0], rd[1], rd[2], rd[3], rd[4]);
+
+  HAL_UART_Transmit(&huart2,
+                    (uint8_t*)buffer,
+                    strlen(buffer),
+                    HAL_MAX_DELAY);
+
+  NRF24_FlushTX();
+
+  NRF24_WritePayload(packet, 5);
+
+  NRF24_Send();
 
 
   /* USER CODE END 2 */
@@ -115,17 +180,37 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-	  Joystick_Update();
+	  	  NRF24_FlushTX();
 
-	  Joystick_t* joy = Joystick_GetState();
+	      NRF24_WritePayload(packet, 5);
 
-	  char buffer[64];
+	      NRF24_Send();
 
-	  sprintf(buffer, "X=%u\r\n Y=%u\r\n BTN=%u\r\n", joy->x, joy->y, joy->button);
+	      HAL_Delay(100);
 
-	  HAL_UART_Transmit(&huart2, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
+	      uint8_t status = NRF24_GetStatus();
 
-	  HAL_Delay(200);
+	      uint8_t fifo = NRF24_GetFifoStatus();
+
+	      char buffer[64];
+
+	      sprintf(buffer,
+	      "STATUS=0x%02X FIFO=0x%02X RETR=0x%02X CONFIG=0x%02X EN_AA=0x%02X RF_CH=%d RF_SETUP=0x%02X RX_PW=0x%02X\r\n",
+	      status,
+	      fifo,
+	      NRF24_ReadRegister(0x04),
+	      NRF24_ReadRegister(0x00),
+	      NRF24_ReadRegister(0x01),
+	      NRF24_ReadRegister(0x05),
+	      NRF24_ReadRegister(0x06),
+	      NRF24_ReadRegister(0x11));
+
+
+	      HAL_UART_Transmit(&huart2, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
+
+	      NRF24_ClearMaxRt();
+
+	      HAL_Delay(1000);
 
     /* USER CODE END WHILE */
 
@@ -248,6 +333,46 @@ static void MX_ADC1_Init(void)
 }
 
 /**
+  * @brief SPI1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_SPI1_Init(void)
+{
+
+  /* USER CODE BEGIN SPI1_Init 0 */
+
+  /* USER CODE END SPI1_Init 0 */
+
+  /* USER CODE BEGIN SPI1_Init 1 */
+
+  /* USER CODE END SPI1_Init 1 */
+  /* SPI1 parameter configuration*/
+  hspi1.Instance = SPI1;
+  hspi1.Init.Mode = SPI_MODE_MASTER;
+  hspi1.Init.Direction = SPI_DIRECTION_2LINES;
+  hspi1.Init.DataSize = SPI_DATASIZE_8BIT;
+  hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;
+  hspi1.Init.CLKPhase = SPI_PHASE_1EDGE;
+  hspi1.Init.NSS = SPI_NSS_SOFT;
+  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_32;
+  hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB;
+  hspi1.Init.TIMode = SPI_TIMODE_DISABLE;
+  hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;
+  hspi1.Init.CRCPolynomial = 7;
+  hspi1.Init.CRCLength = SPI_CRC_LENGTH_DATASIZE;
+  hspi1.Init.NSSPMode = SPI_NSS_PULSE_ENABLE;
+  if (HAL_SPI_Init(&hspi1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN SPI1_Init 2 */
+
+  /* USER CODE END SPI1_Init 2 */
+
+}
+
+/**
   * @brief USART2 Initialization Function
   * @param None
   * @retval None
@@ -301,7 +426,7 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_0|GPIO_PIN_1, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : B1_Pin */
   GPIO_InitStruct.Pin = B1_Pin;
@@ -309,12 +434,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(B1_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : LD2_Pin */
-  GPIO_InitStruct.Pin = LD2_Pin;
+  /*Configure GPIO pins : PB0 PB1 */
+  GPIO_InitStruct.Pin = GPIO_PIN_0|GPIO_PIN_1;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(LD2_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /*Configure GPIO pin : PC10 */
   GPIO_InitStruct.Pin = GPIO_PIN_10;
