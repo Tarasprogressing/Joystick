@@ -1,0 +1,191 @@
+[1mdiff --git a/Core/Src/main.c b/Core/Src/main.c[m
+[1mindex f0528d1..0a6ce9f 100644[m
+[1m--- a/Core/Src/main.c[m
+[1m+++ b/Core/Src/main.c[m
+[36m@@ -68,6 +68,30 @@[m [mstatic void MX_SPI1_Init(void);[m
+ /* Private user code ---------------------------------------------------------*/[m
+ /* USER CODE BEGIN 0 */[m
+ [m
+[32m+[m[32muint16_t ADC_Read(uint32_t channel)[m
+[32m+[m[32m{[m
+[32m+[m[32m    ADC_ChannelConfTypeDef sConfig = {0};[m
+[32m+[m
+[32m+[m[32m    sConfig.Channel = channel;[m
+[32m+[m[32m    sConfig.Rank = ADC_REGULAR_RANK_1;[m
+[32m+[m[32m    sConfig.SingleDiff = ADC_SINGLE_ENDED;[m
+[32m+[m[32m    sConfig.SamplingTime = ADC_SAMPLETIME_1CYCLE_5;[m
+[32m+[m[32m    sConfig.OffsetNumber = ADC_OFFSET_NONE;[m
+[32m+[m[32m    sConfig.Offset = 0;[m
+[32m+[m
+[32m+[m[32m    HAL_ADC_ConfigChannel(&hadc1, &sConfig);[m
+[32m+[m
+[32m+[m[32m    HAL_ADC_Start(&hadc1);[m
+[32m+[m
+[32m+[m[32m    HAL_ADC_PollForConversion(&hadc1, HAL_MAX_DELAY);[m
+[32m+[m
+[32m+[m[32m    uint16_t value = HAL_ADC_GetValue(&hadc1);[m
+[32m+[m
+[32m+[m[32m    HAL_ADC_Stop(&hadc1);[m
+[32m+[m
+[32m+[m[32m    return value;[m
+[32m+[m[32m}[m
+[32m+[m
+ /* USER CODE END 0 */[m
+ [m
+ /**[m
+[36m@@ -107,39 +131,19 @@[m [mint main(void)[m
+ [m
+   char msg[] = "Start\r\n";[m
+ [m
+[31m-  HAL_UART_Transmit(&huart2,[m
+[31m-                    (uint8_t*)msg,[m
+[31m-                    strlen(msg),[m
+[31m-                    HAL_MAX_DELAY);[m
+[32m+[m[32m  HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), HAL_MAX_DELAY);[m
+ [m
+   if(NRF24_Init())[m
+   {[m
+[31m-      HAL_UART_Transmit(&huart2,[m
+[31m-                        (uint8_t*)"NRF24 OK\r\n",[m
+[31m-                        10,[m
+[31m-                        HAL_MAX_DELAY);[m
+[32m+[m[32m      HAL_UART_Transmit(&huart2, (uint8_t*)"NRF24 OK\r\n", 10, HAL_MAX_DELAY);[m
+ [m
+       char buffer[32];[m
+ [m
+[31m-      sprintf(buffer,[m
+[31m-              "CFG=0x%02X\r\n",[m
+[31m-              NRF24_ReadRegister(0x00));[m
+[32m+[m[32m      sprintf(buffer, "CFG=0x%02X\r\n", NRF24_ReadRegister(0x00));[m
+ [m
+[31m-      HAL_UART_Transmit(&huart2,[m
+[31m-                        (uint8_t*)buffer,[m
+[31m-                        strlen(buffer),[m
+[31m-                        HAL_MAX_DELAY);[m
+[32m+[m[32m      HAL_UART_Transmit(&huart2, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);[m
+   }[m
+ [m
+[31m-  uint8_t packet[5] =[m
+[31m-  {[m
+[31m-      1,[m
+[31m-      2,[m
+[31m-      3,[m
+[31m-      4,[m
+[31m-      5[m
+[31m-  };[m
+[31m-[m
+   uint8_t addr[5] =[m
+   {[m
+       0xE7,[m
+[36m@@ -152,27 +156,33 @@[m [mint main(void)[m
+   NRF24_SetTxAddress(addr);[m
+   NRF24_SetRxAddress(addr);[m
+ [m
+[31m-  uint8_t rd[5];[m
+[32m+[m[32m  uint8_t rd_tx[5];[m
+[32m+[m[32m  uint8_t rd_rx[5];[m
+ [m
+[31m-  NRF24_ReadBuffer(0x10, rd, 5);[m
+[32m+[m[32m  NRF24_ReadBuffer(0x10, rd_tx, 5); // TX_ADDR[m
+[32m+[m[32m  NRF24_ReadBuffer(0x0A, rd_rx, 5); // RX_ADDR_P0[m
+ [m
+[31m-  char buffer [64];[m
+[32m+[m[32m  char buffer[128];[m
+ [m
+   sprintf(buffer,[m
+[31m-          "TX=%02X %02X %02X %02X %02X\r\n",[m
+[31m-          rd[0], rd[1], rd[2], rd[3], rd[4]);[m
+[32m+[m[32m          "TX=%02X %02X %02X %02X %02X  RX=%02X %02X %02X %02X %02X\r\n",[m
+[32m+[m[32m          rd_tx[0], rd_tx[1], rd_tx[2], rd_tx[3], rd_tx[4],[m
+[32m+[m[32m          rd_rx[0], rd_rx[1], rd_rx[2], rd_rx[3], rd_rx[4]);[m
+ [m
+   HAL_UART_Transmit(&huart2,[m
+                     (uint8_t*)buffer,[m
+                     strlen(buffer),[m
+                     HAL_MAX_DELAY);[m
+ [m
+[31m-  NRF24_FlushTX();[m
+[32m+[m[32m  uint8_t rd[5];[m
+[32m+[m
+[32m+[m[32m  NRF24_ReadBuffer(0x10, rd, 5);[m
+ [m
+[31m-  NRF24_WritePayload(packet, 5);[m
+[32m+[m[32m /* char buffer [64];[m
+ [m
+[31m-  NRF24_Send();[m
+[32m+[m[32m  sprintf(buffer, "TX=%02X %02X %02X %02X %02X\r\n", rd[0], rd[1], rd[2], rd[3], rd[4]);[m
+ [m
+[32m+[m[32m  HAL_UART_Transmit(&huart2, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);*/[m
+ [m
+   /* USER CODE END 2 */[m
+ [m
+[36m@@ -180,37 +190,49 @@[m [mint main(void)[m
+   /* USER CODE BEGIN WHILE */[m
+   while (1)[m
+   {[m
+[31m-	  	  NRF24_FlushTX();[m
+[32m+[m	[32m  uint16_t x = ADC_Read(ADC_CHANNEL_2);[m
+[32m+[m
+[32m+[m	[32m  uint16_t y = ADC_Read(ADC_CHANNEL_1);[m
+[32m+[m
+[32m+[m	[32m  uint8_t packet [5];[m
+[32m+[m
+[32m+[m	[32m /* packet[0] = x >> 8;[m
+[32m+[m	[32m  packet[1] = x & 0xFF;[m
+[32m+[m
+[32m+[m	[32m  packet[2] = y >> 8;[m
+[32m+[m	[32m  packet[3] = y & 0xFF;[m
+ [m
+[31m-	      NRF24_WritePayload(packet, 5);[m
+[32m+[m	[32m  packet[4] = 0;*/[m
+ [m
+[31m-	      NRF24_Send();[m
+[32m+[m	[32m  packet[0] = 1;[m
+[32m+[m	[32m  packet[1] = 2;[m
+[32m+[m	[32m  packet[2] = 3;[m
+[32m+[m	[32m  packet[3] = 4;[m
+[32m+[m	[32m  packet[4] = 5;[m
+ [m
+[31m-	      HAL_Delay(100);[m
+[32m+[m	[32m  NRF24_FlushTX();[m
+ [m
+[31m-	      uint8_t status = NRF24_GetStatus();[m
+[32m+[m	[32m  NRF24_WritePayload(packet, 5);[m
+ [m
+[31m-	      uint8_t fifo = NRF24_GetFifoStatus();[m
+[32m+[m	[32m  NRF24_Send();[m
+ [m
+[31m-	      char buffer[64];[m
+[32m+[m	[32m  uint8_t status = NRF24_GetStatus();[m
+ [m
+[31m-	      sprintf(buffer,[m
+[31m-	      "STATUS=0x%02X FIFO=0x%02X RETR=0x%02X CONFIG=0x%02X EN_AA=0x%02X RF_CH=%d RF_SETUP=0x%02X RX_PW=0x%02X\r\n",[m
+[31m-	      status,[m
+[31m-	      fifo,[m
+[31m-	      NRF24_ReadRegister(0x04),[m
+[31m-	      NRF24_ReadRegister(0x00),[m
+[31m-	      NRF24_ReadRegister(0x01),[m
+[31m-	      NRF24_ReadRegister(0x05),[m
+[31m-	      NRF24_ReadRegister(0x06),[m
+[31m-	      NRF24_ReadRegister(0x11));[m
+[32m+[m	[32m  char buffer1[64];[m
+ [m
+[32m+[m	[32m  sprintf(buffer1,[m
+[32m+[m	[32m          "STATUS=0x%02X X=%u Y=%u\r\n",[m
+[32m+[m	[32m          status,[m
+[32m+[m	[32m          x,[m
+[32m+[m	[32m          y);[m
+ [m
+[31m-	      HAL_UART_Transmit(&huart2, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);[m
+[32m+[m	[32m  HAL_UART_Transmit(&huart2,[m
+[32m+[m	[32m                    (uint8_t*)buffer1,[m
+[32m+[m	[32m                    strlen(buffer1),[m
+[32m+[m	[32m                    HAL_MAX_DELAY);[m
+ [m
+[31m-	      NRF24_ClearMaxRt();[m
+ [m
+[31m-	      HAL_Delay(1000);[m
+[32m+[m	[32m  HAL_Delay(100);[m
+ [m
+     /* USER CODE END WHILE */[m
+ [m

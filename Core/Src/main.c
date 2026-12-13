@@ -67,6 +67,29 @@ static void MX_SPI1_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+uint16_t ADC_Read(uint32_t channel)
+{
+    ADC_ChannelConfTypeDef sConfig = {0};
+
+    sConfig.Channel = channel;
+    sConfig.Rank = ADC_REGULAR_RANK_1;
+    sConfig.SingleDiff = ADC_SINGLE_ENDED;
+    sConfig.SamplingTime = ADC_SAMPLETIME_1CYCLE_5;
+    sConfig.OffsetNumber = ADC_OFFSET_NONE;
+    sConfig.Offset = 0;
+
+    HAL_ADC_ConfigChannel(&hadc1, &sConfig);
+
+    HAL_ADC_Start(&hadc1);
+
+    HAL_ADC_PollForConversion(&hadc1, HAL_MAX_DELAY);
+
+    uint16_t value = HAL_ADC_GetValue(&hadc1);
+
+    HAL_ADC_Stop(&hadc1);
+
+    return value;
+}
 
 /* USER CODE END 0 */
 
@@ -105,7 +128,7 @@ int main(void)
 
   /* USER CODE BEGIN 2 */
 
-  char msg[] = "Start\r\n";
+  char msg[] = "123456789\r\n";
 
   HAL_UART_Transmit(&huart2,
                     (uint8_t*)msg,
@@ -131,14 +154,16 @@ int main(void)
                         HAL_MAX_DELAY);
   }
 
-  uint8_t packet[5] =
-  {
-      1,
-      2,
-      3,
-      4,
-      5
-  };
+  uint8_t packet[5];
+
+   uint16_t x = ADC_Read(ADC_CHANNEL_2);
+   uint16_t y = ADC_Read(ADC_CHANNEL_1);
+
+   packet[0] = x >> 8;
+   packet[1] = x & 0xFF;
+   packet[2] = y >> 8;
+   packet[3] = y & 0xFF;
+   packet[4] = 0;
 
   uint8_t addr[5] =
   {
@@ -180,37 +205,24 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-	  	  NRF24_FlushTX();
 
-	      NRF24_WritePayload(packet, 5);
 
-	      NRF24_Send();
-
-	      HAL_Delay(100);
-
-	      uint8_t status = NRF24_GetStatus();
-
-	      uint8_t fifo = NRF24_GetFifoStatus();
+	      uint16_t x = ADC_Read(ADC_CHANNEL_1);
+	      uint16_t y = ADC_Read(ADC_CHANNEL_2);
 
 	      char buffer[64];
 
 	      sprintf(buffer,
-	      "STATUS=0x%02X FIFO=0x%02X RETR=0x%02X CONFIG=0x%02X EN_AA=0x%02X RF_CH=%d RF_SETUP=0x%02X RX_PW=0x%02X\r\n",
-	      status,
-	      fifo,
-	      NRF24_ReadRegister(0x04),
-	      NRF24_ReadRegister(0x00),
-	      NRF24_ReadRegister(0x01),
-	      NRF24_ReadRegister(0x05),
-	      NRF24_ReadRegister(0x06),
-	      NRF24_ReadRegister(0x11));
+	              "X=%u Y=%u\r\n",
+	              x,
+	              y);
 
+	      HAL_UART_Transmit(&huart2,
+	                        (uint8_t*)buffer,
+	                        strlen(buffer),
+	                        HAL_MAX_DELAY);
 
-	      HAL_UART_Transmit(&huart2, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
-
-	      NRF24_ClearMaxRt();
-
-	      HAL_Delay(1000);
+	      HAL_Delay(500);
 
     /* USER CODE END WHILE */
 
